@@ -1,5 +1,4 @@
-import { useState, useCallback } from 'react';
-import { generateRandomSVG } from '@/lib/services/gradientGenerator';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { colorToParam } from '@/lib/utils';
 
 export function useGradientGenerator() {
@@ -8,14 +7,37 @@ export function useGradientGenerator() {
   const [height, setHeight] = useState(400);
   const [svgContent, setSvgContent] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState(false);
+  
+  // 使用 ref 来存储最新的颜色值，避免循环依赖
+  const colorsRef = useRef(colors);
+  const widthRef = useRef(width);
+  const heightRef = useRef(height);
+  const isGeneratingRef = useRef(false);
+  
+  // 同步 ref 和 state
+  useEffect(() => {
+    colorsRef.current = colors;
+  }, [colors]);
+  
+  useEffect(() => {
+    widthRef.current = width;
+  }, [width]);
+  
+  useEffect(() => {
+    heightRef.current = height;
+  }, [height]);
 
   const generateGradient = useCallback(async () => {
+    // 防止重复请求
+    if (isGeneratingRef.current) return;
+    
+    isGeneratingRef.current = true;
     setIsGenerating(true);
     try {
       const params = new URLSearchParams();
-      colors.forEach(color => params.append('colors', colorToParam(color)));
-      params.append('width', width.toString());
-      params.append('height', height.toString());
+      colorsRef.current.forEach(color => params.append('colors', colorToParam(color)));
+      params.append('width', widthRef.current.toString());
+      params.append('height', heightRef.current.toString());
       const response = await fetch(`/api?${params.toString()}`);
       const svg = await response.text();
       setSvgContent(svg);
@@ -23,8 +45,9 @@ export function useGradientGenerator() {
       console.error('Error generating gradient:', error);
     } finally {
       setIsGenerating(false);
+      isGeneratingRef.current = false;
     }
-  }, [colors, width, height]);
+  }, []); // 空依赖数组，使用 ref 获取最新值
 
   const downloadGradient = useCallback(() => {
     if (!svgContent) return;
